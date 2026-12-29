@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Trophy, Star, Shield, Heart, Ticket, Award, Gem, X, CheckCircle, AlertTriangle, Users } from 'lucide-react';
 import './WallOfHonor.css';
 
@@ -36,6 +37,9 @@ const T = {
     successTitle: 'Reservierung erfolgreich!',
     successMsg: 'Wir melden uns in Kürze bei dir.',
     errorLoad: 'Daten konnten nicht geladen werden.',
+    retry: 'Erneut versuchen',
+    captchaLabel: 'Sicherheitsfrage:',
+    reviewNote: 'Dein Name erscheint auf der Wand, sobald der Verein die Reservierung bestätigt hat.',
     loading: 'Wall of Honor wird geladen...',
     perTier: (n: number) => `${n} Plätze`,
     benefitsList: {
@@ -76,6 +80,9 @@ const T = {
     successTitle: 'Rezerwacja udana!',
     successMsg: 'Skontaktujemy się wkrótce.',
     errorLoad: 'Nie udało się załadować danych.',
+    retry: 'Spróbuj ponownie',
+    captchaLabel: 'Pytanie zabezpieczające:',
+    reviewNote: 'Twoje imię pojawi się na ścianie po potwierdzeniu rezerwacji przez klub.',
     loading: 'Ładowanie Ściany Honoru...',
     perTier: (n: number) => `${n} miejsc`,
     benefitsList: {
@@ -152,7 +159,21 @@ export default function WallOfHonor() {
   const [reserving, setReserving] = useState(false);
   const [reserveSuccess, setReserveSuccess] = useState(false);
 
+  const [captcha, setCaptcha] = useState<{ question: string; token: string } | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+
   const t = T[lang];
+
+  const loadCaptcha = async () => {
+    setCaptcha(null);
+    setCaptchaAnswer('');
+    try {
+      const res = await fetch(`${API_BASE}/captcha-token`);
+      if (res.ok) setCaptcha(await res.json());
+    } catch {
+      // The submit button stays disabled without a captcha.
+    }
+  };
 
   const fetchData = useCallback(async () => {
     try {
@@ -173,30 +194,10 @@ export default function WallOfHonor() {
       setStats(statsData);
     } catch {
       setError(t.errorLoad);
-      // Fallback: generate mock spots for demo/dev
-      const mockSpots: DonorSpot[] = [];
-      let pos = 1;
-      const layout: [Category, number][] = [['platin', 2], ['gold', 2], ['traeger', 5], ['silber', 20], ['kibice', 50]];
-      for (const [cat, count] of layout) {
-        for (let i = 0; i < count; i++) {
-          mockSpots.push({
-            id: pos,
-            category: cat,
-            position: pos,
-            donor_name: null,
-            donor_message: null,
-            status: 'available',
-          });
-          pos++;
-        }
-      }
-      setSpots(mockSpots);
-      setStats({ total: 79, taken: 0, available: 79, percent: 0 });
-      setError(null); // Clear error since we have fallback data
     } finally {
       setLoading(false);
     }
-  }, [t.errorLoad]);
+  }, []);
 
   useEffect(() => {
     fetchData();
@@ -209,6 +210,7 @@ export default function WallOfHonor() {
     setReserveMessage('');
     setReserving(false);
     setReserveSuccess(false);
+    if (spot.status === 'available') loadCaptcha();
   };
 
   const closeModal = () => {
@@ -217,7 +219,7 @@ export default function WallOfHonor() {
 
   const handleReserve = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSpot || !reserveName.trim() || !reserveEmail.trim()) return;
+    if (!selectedSpot || !reserveName.trim() || !reserveEmail.trim() || !captcha) return;
 
     setReserving(true);
     try {
@@ -229,6 +231,8 @@ export default function WallOfHonor() {
           donor_name: reserveName.trim(),
           donor_message: reserveMessage.trim(),
           email: reserveEmail.trim(),
+          captcha_answer: captchaAnswer,
+          captcha_token: captcha.token,
         }),
       });
 
@@ -239,6 +243,11 @@ export default function WallOfHonor() {
       } else {
         const data = await res.json();
         alert(data.error || 'Fehler bei der Reservierung.');
+        loadCaptcha();
+        if (res.status === 409) {
+          closeModal();
+          fetchData();
+        }
       }
     } catch {
       alert('Verbindungsfehler. Bitte versuche es erneut.');
@@ -288,6 +297,11 @@ export default function WallOfHonor() {
             <div className="woh-spinner" />
             <p>{t.loading}</p>
           </div>
+        ) : error ? (
+          <div className="woh-loading" role="alert">
+            <p>{t.errorLoad}</p>
+            <button type="button" className="woh-cta-btn" onClick={fetchData}>{t.retry}</button>
+          </div>
         ) : (
           <>
             {/* Progress Bar */}
@@ -324,10 +338,10 @@ export default function WallOfHonor() {
                   key={spot.id}
                   className={`woh-spot woh-spot-${tier} ${spot.status !== 'available' ? 'taken' : ''}`}
                   onClick={() => openModal(spot)}
-                  title={spot.donor_name || t.spotAvailable}
+                  title={spot.donor_name || (spot.status === 'available' ? t.spotAvailable : t.reserved)}
                 >
                   <span className={`woh-spot-name ${spot.status === 'available' ? 'woh-spot-available' : ''}`}>
-                    {spot.donor_name || t.spotAvailable}
+                    {spot.donor_name || (spot.status === 'available' ? t.spotAvailable : t.reserved)}
                   </span>
                   {spot.status === 'available' && (
                     <span className="woh-spot-label">{PRICES[tier]}</span>
@@ -339,7 +353,8 @@ export default function WallOfHonor() {
         ))}
 
         {/* Modal */}
-        {selectedSpot && (
+        {/* Rendered in <body> so the sticky site header cannot cover it */}
+        {selectedSpot && createPortal(
           <div className="woh-modal-overlay" onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}>
@@ -394,6 +409,7 @@ export default function WallOfHonor() {
                       placeholder={t.yourName}
                       value={reserveName}
                       onChange={(e) => setReserveName(e.target.value)}
+                      maxLength={200}
                       required
                     />
                     <input
@@ -410,11 +426,22 @@ export default function WallOfHonor() {
                       placeholder={t.yourMessage}
                       value={reserveMessage}
                       onChange={(e) => setReserveMessage(e.target.value)}
+                      maxLength={500}
                     />
+                    <input
+                      type="number"
+                      className="woh-input"
+                      placeholder={captcha ? `${t.captchaLabel} ${captcha.question}` : t.captchaLabel}
+                      aria-label={captcha ? `${t.captchaLabel} ${captcha.question}` : t.captchaLabel}
+                      value={captchaAnswer}
+                      onChange={(e) => setCaptchaAnswer(e.target.value)}
+                      required
+                    />
+                    <p className="woh-review-note">{t.reviewNote}</p>
                     <button
                       type="submit"
                       className="woh-cta-btn"
-                      disabled={reserving || !reserveName.trim() || !reserveEmail.trim()}
+                      disabled={reserving || !captcha || !captchaAnswer || !reserveName.trim() || !reserveEmail.trim()}
                     >
                       {reserving ? t.reserving : t.reserveBtn}
                     </button>
@@ -423,7 +450,7 @@ export default function WallOfHonor() {
               ) : (
                 /* ── Taken / Reserved Spot ── */
                 <>
-                  <h2>{selectedSpot.donor_name}</h2>
+                  <h2>{selectedSpot.donor_name || t.tierNames[selectedSpot.category]}</h2>
                   <p className={`woh-modal-status ${selectedSpot.status}`}>
                     {selectedSpot.status === 'taken' ? `🏆 ${t.taken}` : `⏳ ${t.reserved}`}
                   </p>
@@ -446,7 +473,8 @@ export default function WallOfHonor() {
                 </>
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </>
     )}

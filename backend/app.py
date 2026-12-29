@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException, Form
 from fastapi.responses import JSONResponse, HTMLResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, EmailStr, ValidationError
+from pydantic import BaseModel, EmailStr, Field, ValidationError
 from typing import Optional
 import os
 import datetime
@@ -197,6 +197,19 @@ def _verify_captcha_token(token: str, user_answer: int) -> bool:
         return False
 
 
+def _captcha_error(answer: Optional[str], token: Optional[str]) -> Optional[str]:
+    """Return a user-facing error, or None when the captcha is solved."""
+    if not answer or not token:
+        return "Bitte beantworten Sie die Sicherheitsfrage."
+    try:
+        user_answer = int(answer.strip())
+    except ValueError:
+        return "Bitte geben Sie eine gültige Zahl als Antwort ein."
+    if not _verify_captcha_token(token, user_answer):
+        return "Die Sicherheitsfrage wurde falsch beantwortet oder ist abgelaufen."
+    return None
+
+
 @app.get("/captcha-token")
 async def get_captcha_token():
     """Generate a random math captcha and return the question + signed token."""
@@ -225,9 +238,11 @@ class ContactForm(BaseModel):
 
 class ReserveSpotRequest(BaseModel):
     spot_id: int
-    donor_name: str
-    donor_message: Optional[str] = ""
+    donor_name: str = Field(min_length=1, max_length=200)
+    donor_message: Optional[str] = Field(default="", max_length=500)
     email: EmailStr
+    captcha_answer: Optional[str] = None
+    captcha_token: Optional[str] = None
 
 
 # ═══════════════════════════════════════
@@ -241,7 +256,10 @@ async def wall_get_spots():
         pool = await get_pool()
         async with pool.acquire() as conn:
             rows = await conn.fetch(
-                "SELECT id, category, position, donor_name, donor_message, status "
+                # Unconfirmed reservations must not publish visitor-supplied text.
+                "SELECT id, category, position, status, "
+                "CASE WHEN status = 'taken' THEN donor_name END AS donor_name, "
+                "CASE WHEN status = 'taken' THEN donor_message END AS donor_message "
                 "FROM donor_spots ORDER BY position"
             )
         spots = [dict(r) for r in rows]
@@ -289,7 +307,13 @@ async def wall_get_stats():
 
 @app.post("/wall/reserve")
 async def wall_reserve_spot(req: ReserveSpotRequest):
-    """Reserve a donor spot. Mocks payment flow — returns a transaction ID."""
+    """Reserve a donor spot and notify the club, which confirms it manually."""
+    donor_name = " ".join(req.donor_name.split())
+    if not donor_name:
+        return JSONResponse({"error": "Bitte geben Sie einen Namen ein."}, status_code=422)
+    captcha_error = _captcha_error(req.captcha_answer, req.captcha_token)
+    if captcha_error:
+        return JSONResponse({"error": captcha_error}, status_code=400)
     try:
         pool = await get_pool()
         async with pool.acquire() as conn:
@@ -305,11 +329,15 @@ async def wall_reserve_spot(req: ReserveSpotRequest):
             # Generate transaction ID (mock payment)
             txn_id = f"WOH-{secrets.token_hex(6).upper()}"
 
-            await conn.execute(
-                "UPDATE donor_spots SET donor_name=$1, donor_message=$2, status='reserved', "
-                "transaction_id=$3, reserved_at=NOW() WHERE id=$4",
-                req.donor_name, req.donor_message or "", txn_id, req.spot_id,
+            # The status condition prevents two simultaneous reservations.
+            reserved = await conn.fetchval(
+                "UPDATE donor_spots SET donor_name=$1, donor_message=$2, donor_email=$3, "
+                "status='reserved', transaction_id=$4, reserved_at=NOW() "
+                "WHERE id=$5 AND status='available' RETURNING id",
+                donor_name, req.donor_message or "", str(req.email), txn_id, req.spot_id,
             )
+            if not reserved:
+                return JSONResponse({"error": "Dieser Platz ist leider nicht mehr verfügbar."}, status_code=409)
 
         # Send notification email
         email_subject = f"Wall of Honor — Neue Reservierung ({spot['category'].title()})"
@@ -317,13 +345,13 @@ async def wall_reserve_spot(req: ReserveSpotRequest):
             f"Neue Reservierung auf der Wall of Honor!\n\n"
             f"Kategorie: {spot['category'].title()}\n"
             f"Spot-ID: {req.spot_id}\n"
-            f"Name: {req.donor_name}\n"
+            f"Name: {donor_name}\n"
             f"E-Mail: {req.email}\n"
             f"Nachricht: {req.donor_message or '—'}\n"
             f"Transaction-ID: {txn_id}\n"
         )
         send_email(subject=email_subject, text_body=body,
-                   reply_to_email=req.email, reply_to_name=req.donor_name)
+                   reply_to_email=req.email, reply_to_name=donor_name)
 
         return JSONResponse({
             "success": True,
@@ -375,14 +403,9 @@ async def handle_contact(request: Request):
         return respond({"success": True, "message": "Ihre Nachricht wurde erfolgreich gesendet!"})
 
     # Captcha verification via signed server-side token
-    if not form.captcha_answer or not form.captcha_token:
-        return respond({"success": False, "error": "Bitte beantworten Sie die Sicherheitsfrage."}, 400)
-    try:
-        user_answer = int(form.captcha_answer.strip())
-    except ValueError:
-        return respond({"success": False, "error": "Bitte geben Sie eine gültige Zahl als Antwort ein."}, 400)
-    if not _verify_captcha_token(form.captcha_token, user_answer):
-        return respond({"success": False, "error": "Die Sicherheitsfrage wurde falsch beantwortet oder ist abgelaufen."}, 400)
+    captcha_error = _captcha_error(form.captcha_answer, form.captcha_token)
+    if captcha_error:
+        return respond({"success": False, "error": captcha_error}, 400)
 
     subject_map = {
         "probetraining": "Anfrage Probetraining",

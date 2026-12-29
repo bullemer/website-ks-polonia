@@ -1,6 +1,6 @@
 """
 Database migration & seed script for the Wall of Honor (donor_spots table).
-Run once to create the table and insert 79 initial spots.
+Superseded by migrations/027_donor_spots.sql, which runs on every deploy.
 
 Usage:
     python init_wall.py
@@ -8,7 +8,7 @@ Usage:
 import asyncio
 import asyncpg
 
-DATABASE_URL = "postgresql://trusteei_0:k6%25KkhF%3B%29FY4@kwnz.your-database.de:5432/kspolonia"
+from config import DATABASE_URL
 
 # Spot layout: (category, count)
 SPOT_LAYOUT = [

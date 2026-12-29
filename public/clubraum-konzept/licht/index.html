@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Licht im Clubraum · KS Polonia Hamburg</title>
+<meta property="og:title" content="KS Polonia Hamburg · Licht im Clubraum">
+<meta property="og:description" content="Vom Fußballabend bis zur Vereinssitzung – sechs Lichtstimmungen für Raum 201 ausprobieren.">
+<meta property="og:image" content="https://ks-polonia.de/clubraum-konzept/licht/abend.jpg">
+<link rel="icon" href="../alternative-b/assets/original-logo.png">
+<link rel="stylesheet" href="licht.css">
+<script defer src="licht.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="../alternative-b/"><img src="../alternative-b/assets/original-logo.png" alt=""> <span>KS POLONIA HAMBURG<small>CLUBRAUM 201 &nbsp; / &nbsp; ENTWURF E-05</small></span></a>
+<button id="share"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg>Szene teilen</button>
+</div></header>
+<main class="wrap">
+<div class="intro"><h1>Licht im Clubraum</h1><a href="../alternative-b/">Zum 3D-Rundgang ↗</a></div>
+<nav id="presets" aria-label="Lichtstimmung"></nav>
+<div class="layout">
+<section>
+<div id="stage">
+<canvas width="1440" height="900" aria-label="Lichtsimulation aus dem Polonia-Bereich mit Blick auf die TV-Wand"></canvas>
+<div id="loader" role="status">Lichtmodell wird geladen …</div>
+<button id="expand" aria-label="Ansicht vergrößern" title="Ansicht vergrößern"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+</div>
+<div class="caption"><div><small>POLONIA &nbsp; / &nbsp; BLICK ZUR TV-WAND</small><h2 id="title"></h2></div><p id="description"></p></div>
+</section>
+<aside>
+<div class="bar"><h2>Licht einstellen</h2><button id="reset">Zurücksetzen</button></div>
+<div id="controls"></div>
+<div class="bar"><label for="color">Wandfarbe</label><div id="palette"></div></div>
+<div class="bar tv"><label for="tv">Fernseher</label><input id="tv" type="checkbox" role="switch"></div>
+</aside>
+</div>
+<details><summary>Welche Leuchten sind geplant?</summary>
+<p>Im Polonia-Bereich hängen drei schwarze LEDVANCE IndiviLED Direct/Indirect 1500 (69 W, 3000 K) auf etwa 3,65 m Höhe. Die Wandbänder an Nord- und Ostwand sind zusammen 5,80 m lang und bieten RGBW mit 2700 K Warmweiß. Auf den beiden Esstischen und dem Couchtisch stehen beispielhaft je zwei dimmbare Smal-Akkuleuchten (2700 K).</p>
+<p>„Umgebung“ fasst das Licht aus Richtung Croatia und Querweg für diese Perspektive zusammen. Die Pantrys liegen außerhalb des Bildes. Die Regler zeigen gestalterische Möglichkeiten. Im Raum werden DALI, RGBW und Tischleuchten getrennt bedient.</p>
+<a href="../alternative-b/elektro-konzept.pdf">Elektroplan E-05 öffnen ↗</a>
+</details>
+<footer>Konzeptstudie bei Nacht · Die Lichtstimmungen sind gerenderte Näherungen. Helligkeit und Farben können vor Ort abweichen. Keine Lux-Berechnung.</footer>
+</main>
+<dialog><h2>Szene teilen</h2><p>Der Link enthält alle aktuellen Einstellungen.</p><input id="url" readonly aria-label="Link zur Lichtszene"><div class="bar"><button id="close">Schließen</button><button id="copy">Link kopieren</button></div><p id="feedback" role="status"></p></dialog>
+</body></html>

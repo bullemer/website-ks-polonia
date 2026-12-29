@@ -88,9 +88,11 @@ jobs:
           HOST=$(echo "$SSH_HOST" | xargs)
           USER=$(echo "$SSH_USER" | xargs)
           ssh -p 222 "$USER@$HOST" << 'ENDSSH'
+            set -eo pipefail
             source /usr/home/trusteei/virtualenvs/kspolonia/bin/activate
             cd /usr/home/trusteei/flaskprojects/kspolonia/backend
-            pip install -r requirements.txt 2>&1 | tail -5
+            pip install -r requirements.txt 2>&1 | tail -20
+            python -c "import app, flup.server.fcgi, a2wsgi"
             echo "Python deps installed OK"
           ENDSSH
 
@@ -123,3 +125,6 @@ jobs:
           HOST=$(echo "$SSH_HOST" | xargs)
           USER=$(echo "$SSH_USER" | xargs)
           ssh -p 222 "$USER@$HOST" python3 - "$GITHUB_SHA" < scripts/restart_fcgi.py
+
+      - name: Verify Live Backend
+        run: scripts/check_backend.sh

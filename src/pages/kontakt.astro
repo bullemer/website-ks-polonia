@@ -119,6 +119,7 @@ import Layout from '../layouts/Layout.astro';
                     } else {
                         statusDiv.className = 'form-status error';
                         statusDiv.textContent = result.error || 'Bitte prüfen Sie Ihre Eingaben und versuchen Sie es erneut.';
+                        initCaptcha();
                     }
                 } catch (error) {
                     statusDiv.style.display = 'block';

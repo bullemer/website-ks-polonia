@@ -179,11 +179,11 @@ async def public_news_article_page(request: Request, slug: str):
 # ═══════════════════════════════════════
 
 def _create_captcha_token(answer: int) -> str:
-    """Create a signed JWT containing the expected captcha answer and an expiry (5 min)."""
+    """Create a signed JWT containing the expected captcha answer and an expiry (30 min)."""
     now = datetime.datetime.now(datetime.timezone.utc)
     payload = {
         "captcha_answer": answer,
-        "exp": now + datetime.timedelta(minutes=5),
+        "exp": now + datetime.timedelta(minutes=30),
     }
     return jose_jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
@@ -375,13 +375,14 @@ async def handle_contact(request: Request):
         return respond({"success": True, "message": "Ihre Nachricht wurde erfolgreich gesendet!"})
 
     # Captcha verification via signed server-side token
-    if form.captcha_answer is not None and form.captcha_token is not None:
-        try:
-            user_answer = int(form.captcha_answer.strip())
-            if not _verify_captcha_token(form.captcha_token, user_answer):
-                return respond({"success": False, "error": "Die Sicherheitsfrage wurde falsch beantwortet."}, 400)
-        except ValueError:
-            return respond({"success": False, "error": "Bitte geben Sie eine gültige Zahl als Antwort ein."}, 400)
+    if not form.captcha_answer or not form.captcha_token:
+        return respond({"success": False, "error": "Bitte beantworten Sie die Sicherheitsfrage."}, 400)
+    try:
+        user_answer = int(form.captcha_answer.strip())
+    except ValueError:
+        return respond({"success": False, "error": "Bitte geben Sie eine gültige Zahl als Antwort ein."}, 400)
+    if not _verify_captcha_token(form.captcha_token, user_answer):
+        return respond({"success": False, "error": "Die Sicherheitsfrage wurde falsch beantwortet oder ist abgelaufen."}, 400)
 
     subject_map = {
         "probetraining": "Anfrage Probetraining",

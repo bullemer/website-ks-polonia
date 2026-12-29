@@ -1,0 +1,62 @@
+name: Backend Monitor
+
+# Opens one issue (assigned to the repository owner, which sends a
+# notification) when the backend is down, and closes it on recovery.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: API base URL (use a wrong one to test the alert)
+        default: https://www.ks-polonia.de/api
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: backend-monitor
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: 'ks-polonia.de: Backend antwortet nicht'
+      BASE_URL: ${{ inputs.base_url || 'https://www.ks-polonia.de/api' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check backend and alert
+        run: |
+          set -eo pipefail
+          open=$(gh issue list --state open --author 'app/github-actions' --json number,title \
+            --jq "[.[] | select(.title == env.TITLE)][0].number // empty")
+          if result=$(scripts/check_backend.sh "$BASE_URL"); then
+            echo "$result"
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Das Backend antwortet wieder. $RUN_URL"
+            fi
+          else
+            echo "$result"
+            if [ -z "$open" ]; then
+              gh issue create --title "$TITLE" --assignee "$OWNER" --body "Kontaktformular, Mitgliedsantrag und Login funktionieren wahrscheinlich nicht.
+
+          Geprüft: $BASE_URL (drei Versuche)
+          Protokoll: $RUN_URL
+
+          Dieses Issue schließt sich automatisch, sobald das Backend wieder antwortet."
+            fi
+          fi
+
+      # GitHub disables schedules in public repositories after 60 days without
+      # activity; enabling the workflow again resets that timer.
+      - name: Keep schedule active
+        if: always() && github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/backend-monitor.yml/enable"

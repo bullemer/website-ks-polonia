@@ -436,7 +436,7 @@ for (const row of electrical.basis) {
   if (row.Typ !== 'Leuchte') device(baseDevices, row, row.ID, row.Typ === 'Schalter' ? '#704a9f' : '#236798');
 }
 for (const row of electrical.poloniaWuensche) {
-  if (row.Wunsch_ID !== 'P06') device(wishDevices, row, row.Wunsch_ID, '#c8105d');
+  if (!['P06', 'P08'].includes(row.Wunsch_ID)) device(wishDevices, row, row.Wunsch_ID, '#c8105d');
 }
 for (const row of electrical.aussenOption) device(optionDevices, row, row.Option_ID, '#bb6a18');
 const mood = new THREE.Group();
@@ -478,11 +478,12 @@ for (const row of electrical.datenkabel) {
 // ---------------------------------------------------------------- Leuchten + Dach
 const L = groups.lights;
 const lampMat = new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#ffe2a8', emissiveIntensity: 1.2 });
-for (const row of electrical.basis.filter(r => r.Typ === 'Leuchte')) {
+const lamps = [...electrical.basis, ...electrical.poloniaWuensche.map(r => ({ ...r, ID: r.Wunsch_ID, Bereich: r.Verein, Funktion: r.Beschreibung, Funktionsgruppe: 'LP' }))];
+for (const row of lamps.filter(r => r.Typ === 'Leuchte' && r.ID !== 'P06')) {
   const x = Number(row.X_m), z = Number(row.Z_m), y = Number(row.Hoehe_m), id = row.ID;
   const g = new THREE.Group(); g.name = `${id} ${row.Funktion}`; L.add(g);
   const kitchen = row.Bereich.startsWith('Pantry');
-  const w = kitchen ? .12 : row.Bereich === 'Gemeinsam' ? .65 : 1.2;
+  const w = kitchen ? .12 : row.Bereich === 'Gemeinsam' ? .65 : 1.48;
   const d = kitchen ? 1.1 : row.Bereich === 'Gemeinsam' ? .3 : .12;
   box(g, `${id} Leuchtenkörper`, x, y, z, w, .05, d, '#1c1f1e');
   const glow = box(g, `${id} Lichtaustritt`, x, y-.035, z, w-.04, .01, d-.04, lampMat);
@@ -547,7 +548,7 @@ for (const b of document.querySelectorAll('#polonia-lights button')) b.onclick =
 
 $('#export').onclick = () => {
   const saved = Object.fromEntries(['labels', 'lights', 'electroBase', 'electroWish', 'electroOption', 'network'].map(k => [k, groups[k].visible]));
-  const lightState = Object.fromEntries(['L04', 'L05', 'L06'].map(k => [k, lightMeshes.get(k).visible]));
+  const lightState = Object.fromEntries(['L04', 'L05', 'L06', 'P08'].map(k => [k, lightMeshes.get(k).visible]));
   const moodWas = mood.visible;
   const restore = () => {
     for (const [k, v] of Object.entries(saved)) groups[k].visible = v;
@@ -556,7 +557,7 @@ $('#export').onclick = () => {
   };
   groups.labels.visible = false; // Sprites nicht exportieren
   for (const k of ['lights', 'electroBase', 'electroWish', 'electroOption', 'network']) groups[k].visible = true;
-  for (const k of ['L04', 'L05', 'L06']) lightMeshes.get(k).visible = true;
+  for (const k of ['L04', 'L05', 'L06', 'P08']) lightMeshes.get(k).visible = true;
   mood.visible = true;
   new GLTFExporter().parse(model, (glb) => {
     restore();
